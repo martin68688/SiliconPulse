@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+SiliconPulse.app/
+dist/
+*.dmg
+*.zip
