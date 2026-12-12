@@ -15,10 +15,16 @@ swift build -c release
 BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
 
 echo "[2/4] Assembling ${APP_BUNDLE}..."
-rm -rf "${APP_BUNDLE}"
-mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
-cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
-chmod +x "${MACOS_DIR}/${APP_NAME}"
+STAGE_DIR="$(mktemp -d /tmp/siliconpulse_stage.XXXXXX)"
+trap 'rm -rf "${STAGE_DIR}"' EXIT
+STAGE_APP="${STAGE_DIR}/${APP_BUNDLE}"
+STAGE_CONTENTS="${STAGE_APP}/Contents"
+STAGE_MACOS="${STAGE_CONTENTS}/MacOS"
+STAGE_RESOURCES="${STAGE_CONTENTS}/Resources"
+
+mkdir -p "${STAGE_MACOS}" "${STAGE_RESOURCES}"
+cp "${BIN_PATH}" "${STAGE_MACOS}/${APP_NAME}"
+chmod +x "${STAGE_MACOS}/${APP_NAME}"
 
 # Generate sleek vector app icon via Swift CoreGraphics
 swift - <<'EOF'
@@ -106,10 +112,10 @@ for (px, filename) in sizes {
 }
 EOF
 
-iconutil -c icns /tmp/SiliconPulse.iconset -o "${RESOURCES_DIR}/AppIcon.icns"
+iconutil -c icns /tmp/SiliconPulse.iconset -o "${STAGE_RESOURCES}/AppIcon.icns"
 rm -rf /tmp/SiliconPulse.iconset
 
-cat > "${CONTENTS_DIR}/Info.plist" <<EOF
+cat > "${STAGE_CONTENTS}/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -131,9 +137,9 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0.1</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -145,8 +151,11 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 EOF
 
 echo "[3/4] Ad-hoc signing ${APP_BUNDLE}..."
-find "${APP_BUNDLE}" -name ".DS_Store" -delete || true
-xattr -cr "${APP_BUNDLE}"
-COPYFILE_DISABLE=1 codesign --force --deep --sign - "${APP_BUNDLE}" || codesign --force --sign - "${MACOS_DIR}/${APP_NAME}"
+find "${STAGE_APP}" -name ".DS_Store" -delete || true
+xattr -cr "${STAGE_APP}"
+COPYFILE_DISABLE=1 codesign --force --deep --sign - "${STAGE_APP}"
+
+rm -rf "${APP_BUNDLE}"
+ditto --noextattr "${STAGE_APP}" "${APP_BUNDLE}"
 
 echo "[4/4] Done -> $(pwd)/${APP_BUNDLE}"

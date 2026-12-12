@@ -405,18 +405,22 @@ final class MenuBarController: NSObject, NSWindowDelegate {
         return img
     }
 
-    /// Narrow dual bars + compact stacked percentages.
+    /// Narrow dual bars + compact stacked percentages with locked fixed width & right-aligned tabular digits.
     private func drawSlimBarsWithPercent(cpuPct: Double, gpuPct: Double, height: CGFloat) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: NSColor.black
         ]
-        let topStr = String(format: "C %2.0f%%", cpuPct)
-        let botStr = String(format: "G %2.0f%%", gpuPct)
-        let textW = max((topStr as NSString).size(withAttributes: attrs).width,
-                        (botStr as NSString).size(withAttributes: attrs).width)
-        let totalW = ceil(20 + textW)
+        let cpuVal = "\(Int(cpuPct.rounded()))%"
+        let gpuVal = "\(Int(gpuPct.rounded()))%"
+
+        // Fixed canvas width accommodating up to "100%" so 1-digit / 2-digit / 3-digit transitions never shift
+        let labelX: CGFloat = 15.0
+        let maxLabelW = ("G" as NSString).size(withAttributes: attrs).width
+        let maxValueW = ("100%" as NSString).size(withAttributes: attrs).width
+        let rightEdgeX = ceil(labelX + maxLabelW + 1.8 + maxValueW)
+        let totalW = rightEdgeX + 2.0
         let size = NSSize(width: totalW, height: height)
 
         let img = NSImage(size: size, flipped: false) { _ in
@@ -431,10 +435,18 @@ final class MenuBarController: NSObject, NSWindowDelegate {
                 NSBezierPath(roundedRect: NSRect(x: x, y: 3.0, width: 4.5, height: h), xRadius: 1.2, yRadius: 1.2).fill()
             }
 
-            drawSlim(x: 2.5, pct: cpuPct)
-            drawSlim(x: 8.8, pct: gpuPct)
-            (topStr as NSString).draw(at: NSPoint(x: 16.0, y: height * 0.48), withAttributes: attrs)
-            (botStr as NSString).draw(at: NSPoint(x: 16.0, y: 1.0), withAttributes: attrs)
+            drawSlim(x: 2.2, pct: cpuPct)
+            drawSlim(x: 8.4, pct: gpuPct)
+
+            let topY = height * 0.48
+            let botY: CGFloat = 1.0
+            ("C" as NSString).draw(at: NSPoint(x: labelX, y: topY), withAttributes: attrs)
+            ("G" as NSString).draw(at: NSPoint(x: labelX, y: botY), withAttributes: attrs)
+
+            let cpuW = (cpuVal as NSString).size(withAttributes: attrs).width
+            let gpuW = (gpuVal as NSString).size(withAttributes: attrs).width
+            (cpuVal as NSString).draw(at: NSPoint(x: rightEdgeX - cpuW, y: topY), withAttributes: attrs)
+            (gpuVal as NSString).draw(at: NSPoint(x: rightEdgeX - gpuW, y: botY), withAttributes: attrs)
             return true
         }
         img.isTemplate = true
@@ -443,7 +455,8 @@ final class MenuBarController: NSObject, NSWindowDelegate {
 
     /// Slim per-core vertical equalizer + GPU vertical bar.
     private func drawMiniCoreAndGPUBars(coreUsages: [Double], gpuPct: Double, height: CGFloat) -> NSImage {
-        let count = max(4, coreUsages.isEmpty ? 18 : coreUsages.count)
+        let hwCores = telemetry.snapshot.totalCores > 0 ? telemetry.snapshot.totalCores : ProcessInfo.processInfo.activeProcessorCount
+        let count = max(4, coreUsages.isEmpty ? hwCores : coreUsages.count)
         let step: CGFloat = 2.4
         let cpuWidth = CGFloat(count) * step
         let totalW = cpuWidth + 13.0
